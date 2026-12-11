@@ -92,6 +92,7 @@ class ArchiveTests(unittest.TestCase):
         product = client.archive[("SHFE", "au")]
         self.assertEqual([bar.close for bar in product.bars], [105, 109, 112])
         self.assertEqual(archived[("SHFE", "au")].bars[-1].close, 108)
+        self.assertEqual([bar.high for bar in product.bars], [109, 111, 113])
         self.assertEqual(client.archive[("DCE", "i")], archived[("DCE", "i")])
         self.assertIn(("SHFE", "wr"), client.archive)
         self.assertEqual([row["symbol"] for row in snapshot["rows"]], ["i", "au"])

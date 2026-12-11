@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>中国期货行情看板</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,<!-- DASHBOARD_FAVICON -->">
   <style><!-- DASHBOARD_STYLE --></style>
 </head>
 <body>
@@ -27,7 +28,7 @@
         <div class="session">最近交易日 <time id="session"></time></div>
         <h1 id="main-title">期货市场行情</h1>
       </div>
-      <div class="data-time" title="最新日线的起始时间">数据时间 <time id="data-time">—</time></div>
+      <div class="data-time" title="最新交易日最后一根已结束分钟线的结束时间">数据时间 <time id="data-time">—</time></div>
     </section>
 
     <noscript><p class="notice">请启用 JavaScript 查看行情看板。</p></noscript>
@@ -137,7 +138,7 @@
         <summary>数据来源与计算口径</summary>
         <ul>
           <li>正式数据来自天勤量化的期货品种指数（日线，代码前缀 KQ.i@）。各品种以其最新可用日线为准，涨跌排行只统计看板所列最近交易日。</li>
-          <li>数据时间取最新交易日的日线起始时间，按北京时间显示。夜盘日线的起始时间可能在交易日前一晚。</li>
+          <li>数据时间按北京时间显示。比较国债期货和黄金指数在最新交易日的最后一根已结束分钟线，取较晚的结束时间。两者都缺少对应分钟线时显示交易日。</li>
           <li>日涨跌以相邻两根日线的收盘价计算。历史区间按自然日向前计算，包含最新日线。历史较短的品种使用可用日线。</li>
           <li>区间位置为（收盘价 − 区间最低价）÷（区间最高价 − 区间最低价）。区间没有波动时以「—」显示。</li>
           <li>高低点状态用最新日线的最高价和最低价，与同周期内较早日线的高低点比较。突破优先展示最长周期，接近则展示距离最小且在 5% 以内的一项。旁边的百分比以参考高低价为基准。</li>

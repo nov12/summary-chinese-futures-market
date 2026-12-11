@@ -42,6 +42,7 @@ def collect_snapshot(config, intervals, archive_dir=None):
         client.query_contracts()
         client.query_all_history(previous)
         snapshot = client.snapshot()
+        snapshot["data_time"] = client.last_complete_minute_end(snapshot["date"])
     finally:
         client.close()
     if archive_dir is not None:

@@ -1,4 +1,5 @@
 from email import message_from_string
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -17,6 +18,13 @@ def timestamp(day):
     return pd.Timestamp(day, tz=SHANGHAI).value
 
 
+def minute_frame(*starts):
+    return pd.DataFrame([
+        {"datetime": timestamp(start), "open": 100, "high": 110, "low": 95, "close": 106}
+        for start in starts
+    ])
+
+
 class MarketReportTests(unittest.TestCase):
     def test_padded_bars_are_removed_and_friday_night_belongs_to_monday(self):
         frame = pd.DataFrame(
@@ -31,7 +39,7 @@ class MarketReportTests(unittest.TestCase):
             Bar("2025-05-26", 104, 108, 101, 106, "2025-05-26T09:00:00+08:00"),
         ])
 
-    def test_snapshot_uses_the_source_bar_time_for_an_evening_session(self):
+    def test_snapshot_keeps_the_source_bar_time_for_an_evening_session(self):
         frame = pd.DataFrame([{
             "datetime": timestamp("2025-05-23 21:00"), "open": 100,
             "high": 110, "low": 95, "close": 106
@@ -39,7 +47,44 @@ class MarketReportTests(unittest.TestCase):
         row = summarize_instrument("SHFE", "cu", "沪铜", normalize_bars(frame), [91])
         snapshot = market_snapshot([row], [91], 1)
         self.assertEqual(snapshot["date"], "2025-05-26")
-        self.assertEqual(snapshot["data_time"], "2025-05-23T21:00:00+08:00")
+        self.assertEqual(snapshot["rows"][0]["bar_time"], "2025-05-23T21:00:00+08:00")
+        self.assertIsNone(snapshot["data_time"])
+
+    def test_data_time_compares_both_products_and_excludes_an_open_minute(self):
+        client = TqdataClient("user", "pass")
+        now = datetime(2025, 5, 26, 15, 15, 20, tzinfo=SHANGHAI)
+        frames = [
+            minute_frame("2025-05-26 15:14", "2025-05-26 15:15"),
+            minute_frame("2025-05-26 14:59"),
+        ]
+        with patch.object(client, "query_history", side_effect=frames) as query:
+            result = client.last_complete_minute_end("2025-05-26", now=now)
+        self.assertEqual(result, "2025-05-26T15:15:00+08:00")
+        self.assertEqual([call.args[0] for call in query.call_args_list], ["KQ.i@CFFEX.T", "KQ.i@SHFE.au"])
+
+    def test_gold_can_supply_the_later_minute_on_the_same_trading_day(self):
+        client = TqdataClient("user", "pass")
+        now = datetime(2025, 5, 26, 15, 1, tzinfo=SHANGHAI)
+        frames = [
+            minute_frame("2025-05-26 14:58"),
+            minute_frame("2025-05-26 14:59"),
+        ]
+        with patch.object(client, "query_history", side_effect=frames):
+            result = client.last_complete_minute_end("2025-05-26", now=now)
+        self.assertEqual(result, "2025-05-26T15:00:00+08:00")
+
+    def test_minute_lookup_reaches_back_when_the_night_session_has_started(self):
+        client = TqdataClient("user", "pass")
+        now = datetime(2025, 5, 26, 21, 5, tzinfo=SHANGHAI)
+        frames = [
+            minute_frame("2025-05-26 14:58"),
+            minute_frame("2025-05-26 21:00", "2025-05-26 21:01"),
+            minute_frame("2025-05-26 14:59", "2025-05-26 21:00", "2025-05-26 21:01"),
+        ]
+        with patch.object(client, "query_history", side_effect=frames) as query:
+            result = client.last_complete_minute_end("2025-05-26", now=now)
+        self.assertEqual(result, "2025-05-26T15:00:00+08:00")
+        self.assertGreater(query.call_args.kwargs["length"], 2)
 
     def test_near_low_uses_the_historical_low_and_longest_tied_window(self):
         bars = [
@@ -85,6 +130,7 @@ class MarketReportTests(unittest.TestCase):
             html = path.read_text(encoding="utf-8")
             self.assertIn(r"\u003c/script>", html)
             self.assertNotIn("DASHBOARD_DATA", html)
+            self.assertIn('href="data:image/png;base64,iVBOR', html)
             self.assertEqual(html.count("</script>"), 2)
             self.assertEqual(path.stat().st_mode & 0o444, 0o444)
 

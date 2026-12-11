@@ -55,4 +55,4 @@ def demo_snapshot(intervals):
                 f"{day}T09:00:00+08:00",
             ))
         rows.append(summarize_instrument(exchange, symbol, name, bars, intervals))
-    return market_snapshot(rows, intervals, len(rows), demo=True)
+    return market_snapshot(rows, intervals, len(rows), demo=True, data_time=f"{end}T15:15:00+08:00")

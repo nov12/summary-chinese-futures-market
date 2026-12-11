@@ -145,7 +145,7 @@ th button:hover, .product-link:hover { color: var(--accent); text-decoration: un
 .product-cell { display: flex; align-items: baseline; gap: 8px; }
 .stale { font-size: 11px; color: #815c26; }
 .signal { display: inline-flex; border-radius: 5px; padding: 2px 6px; background: #edf1f6; color: var(--muted); font-size: 12px; }
-.signal-status { display: inline-flex; align-items: center; gap: 7px; }
+.signal-column { text-align: center; }
 .signal.high { background: var(--up-tint); color: var(--up); }
 .signal.low { background: var(--down-tint); color: var(--down); }
 .signal-distance { color: var(--muted); font-size: 12px; }

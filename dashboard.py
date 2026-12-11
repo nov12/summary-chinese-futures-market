@@ -3,17 +3,19 @@
 import json
 import os
 import re
+from base64 import b64encode
 from pathlib import Path
 from stat import S_IMODE
 from tempfile import NamedTemporaryFile
 
 
 WEB = Path(__file__).resolve().parent / "web"
-PLACEHOLDER = re.compile(r"<!-- (DASHBOARD_(?:STYLE|DATA|SCRIPT)) -->")
+PLACEHOLDER = re.compile(r"<!-- (DASHBOARD_(?:STYLE|DATA|SCRIPT|FAVICON)) -->")
 
 
 def render_dashboard(snapshot):
     assets = {
+        "DASHBOARD_FAVICON": b64encode((WEB / "favicon.png").read_bytes()).decode("ascii"),
         "DASHBOARD_STYLE": (WEB / "dashboard.css").read_text(encoding="utf-8"),
         "DASHBOARD_DATA": json.dumps(
             snapshot, ensure_ascii=False, allow_nan=False, separators=(",", ":")

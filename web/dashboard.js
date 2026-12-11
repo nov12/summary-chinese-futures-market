@@ -44,16 +44,17 @@ function signalLabel(row) {
 }
 
 function signalStatus(row) {
-  const node = element("div", undefined, "signal-status");
   const [, level] = signalLabels[row.signal];
   const tone = row.signal.endsWith("_high") ? "high" : row.signal.endsWith("_low") ? "low" : "";
-  node.append(element("span", signalLabel(row), "signal " + tone));
+  const node = element("span", signalLabel(row), "signal " + tone);
   if (level) node.title = "参考" + level + " " + number(row.reference_price);
-  if (row.distance != null) {
-    const prefix = { break_high: "高出", break_low: "低于" }[row.signal] ?? "相距";
-    node.append(element("span", prefix + " " + percent(row.distance), "signal-distance"));
-  }
   return node;
+}
+
+function signalDistance(row) {
+  if (row.distance == null) return element("span", "—", "signal-distance");
+  const prefix = { break_high: "高出", break_low: "低于" }[row.signal] ?? "相距";
+  return element("span", prefix + " " + percent(row.distance), "signal-distance");
 }
 
 function rangeTitle(row, range) {
@@ -255,7 +256,8 @@ function tableColumns() {
       element("span", signedPercent(r.change), "change " + signClass(r.change)) },
     { key: "high", label: "日最高", get: (r) => r.high, format: number },
     { key: "low", label: "日最低", get: (r) => r.low, format: number },
-    { key: "signal", label: "高低点状态", get: signalLabel, render: signalStatus },
+    { key: "signal", label: "高低点状态", className: "signal-column", get: signalLabel, render: signalStatus },
+    { key: "distance", label: "距高低点", get: (r) => r.distance, render: signalDistance },
     { key: "exchange", label: "交易所", get: (r) => r.exchange, format: (v) => market.exchanges[v] },
     ...ranges
   ];
@@ -272,7 +274,7 @@ function renderTable(matches) {
   const header = element("thead");
   const head = element("tr");
   for (const column of columns) {
-    const th = element("th");
+    const th = element("th", undefined, column.className);
     th.scope = "col";
     const active = column.key === state.sort;
     if (active) th.setAttribute("aria-sort", state.ascending ? "ascending" : "descending");
@@ -296,7 +298,7 @@ function renderTable(matches) {
   for (const row of sortedRows(matches, columns)) {
     const tr = element("tr");
     for (const [index, column] of columns.entries()) {
-      const cell = element(index === 0 ? "th" : "td");
+      const cell = element(index === 0 ? "th" : "td", undefined, column.className);
       if (index === 0) cell.scope = "row";
       if (column.render) cell.append(column.render(row));
       else cell.textContent = column.format(column.get(row));
@@ -514,10 +516,10 @@ function render() {
 
 $("session").dateTime = market.date;
 $("session").textContent = market.date;
-if (market.data_time) {
-  $("data-time").dateTime = market.data_time;
-  $("data-time").textContent = market.data_time.slice(0, 19).replace("T", " ") + " 北京时间";
-}
+$("data-time").dateTime = market.data_time ?? market.date;
+$("data-time").textContent = market.data_time
+  ? market.data_time.slice(0, 16).replace("T", " ") + " 北京时间"
+  : market.date;
 $("source").lastElementChild.textContent = market.demo ? "示例数据" : "天勤量化";
 $("source").classList.toggle("sample", market.demo);
 const missing = market.expected - rows.length;

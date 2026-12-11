@@ -151,17 +151,13 @@ def summarize_instrument(exchange, symbol, name, bars, intervals):
     }
 
 
-def market_snapshot(instruments, intervals, expected, demo=False):
+def market_snapshot(instruments, intervals, expected, demo=False, data_time=None):
     if not instruments:
         raise RuntimeError("没有可用的日线数据，未生成报表")
-    latest_date = max(row["date"] for row in instruments)
-    bar_times = (
-        row["bar_time"] for row in instruments if row["date"] == latest_date and row["bar_time"]
-    )
     return {
         "generated_at": datetime.now(SHANGHAI).isoformat(timespec="seconds"),
-        "date": latest_date,
-        "data_time": max(bar_times, default=None),
+        "date": max(row["date"] for row in instruments),
+        "data_time": data_time,
         "demo": demo,
         "intervals": sorted(intervals),
         "exchanges": EXCHANGES,

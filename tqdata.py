@@ -2,7 +2,7 @@
 
 import logging
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 
@@ -15,6 +15,11 @@ logger = logging.getLogger(__name__)
 FUTURE = re.compile(r"([A-Z]+)\.([A-Za-z]+)\d+")
 CONTINUOUS = re.compile(r"KQ\.[im]@([A-Z]+)\.([A-Za-z]+)")
 MAX_KLINE_BARS = 10000
+DAILY_REFRESH_BARS = 3
+# Treasury bond futures trade to 15:15, later than the 15:00 gold session.
+TIME_REFERENCE_PRODUCTS = (("CFFEX", "T"), ("SHFE", "au"))
+# Gold's overnight session can add up to 330 minute bars.
+MINUTE_LOOKBACK_BARS = 360
 
 
 def update_length(product, required_bars, as_of):
@@ -23,7 +28,7 @@ def update_length(product, required_bars, as_of):
     gap = (as_of - date.fromisoformat(product.bars[-1].date)).days
     backfill = required_bars if product.backfill_bars < required_bars else 0
     # Overlap the previous two days to merge revised bars and cover non-trading days.
-    return min(MAX_KLINE_BARS, max(3, gap + 2, backfill))
+    return min(MAX_KLINE_BARS, max(DAILY_REFRESH_BARS, gap + 2, backfill))
 
 
 class TqdataClient:
@@ -156,6 +161,33 @@ class TqdataClient:
         except Exception as error:
             logger.warning("%s 取数失败（%s）。", contract, type(error).__name__)
             return None
+
+    def last_complete_minute_end(self, trade_date, *, now=None):
+        now = now or datetime.now(SHANGHAI)
+        minute = timedelta(minutes=1)
+        last_complete_start = pd.Timestamp(now - minute).value
+        endings = []
+        for exchange, symbol in TIME_REFERENCE_PRODUCTS:
+            contract = f"KQ.i@{exchange}.{symbol}"
+            for length in (2, MINUTE_LOOKBACK_BARS):
+                frame = self.query_history(contract, interval=60, length=length)
+                if frame is None:
+                    break
+                bars = normalize_bars(frame.loc[frame["datetime"].le(last_complete_start)])
+                bar = next((bar for bar in bars if bar.date == trade_date), None)
+                if bar:
+                    endings.append((datetime.fromisoformat(bar.timestamp) + minute, contract))
+                    break
+                # Retry only when the feed has already entered the next session.
+                if not bars or bars[-1].date <= trade_date:
+                    break
+
+        if not endings:
+            return None
+        end, contract = max(endings)
+        timestamp = end.isoformat(timespec="seconds")
+        logger.info("数据时间取自 %s 的最后一根已结束分钟线：%s。", contract, timestamp)
+        return timestamp
 
     def snapshot(self, days=None):
         intervals = self.intervals if days is None else normalize_intervals(days)
