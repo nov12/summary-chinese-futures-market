@@ -173,10 +173,14 @@ function renderHeatmap(matches) {
       const window = row.windows[days];
       const button = element("button", percent(window.position), "heat-cell");
       button.type = "button";
-      const intensity = window.position == null ? 0 : Math.abs(window.position - 50) / 50;
-      button.classList.toggle("high", window.position >= 50);
-      button.classList.toggle("missing", window.position == null);
-      button.style.setProperty("--heat-alpha", 0.07 + intensity * 0.36);
+      const missing = window.position == null;
+      const high = window.position >= 50;
+      const intensity = missing ? 0 : Math.abs(window.position - 50) / 50;
+      button.classList.toggle("high", high);
+      button.classList.toggle("missing", missing);
+      // Switch to white text at the contrast threshold for each color.
+      button.classList.toggle("strong", intensity >= (high ? 0.71 : 0.77));
+      button.style.setProperty("--heat-strength", (intensity * 100) + "%");
       button.title = number(window.low) + " – " + number(window.high) + " · " + window.count + " 根日线";
       button.setAttribute("aria-label", nameOf(row) + " " + days + "天，区间位置 " + percent(window.position) + "，查看走势");
       button.addEventListener("click", () => showTrend(row.id, days));
@@ -475,7 +479,7 @@ function render() {
 
 $("session").dateTime = market.date;
 $("session").textContent = market.date;
-$("updated").textContent = "生成于 " + market.generated_at.slice(0, 16).replace("T", " ") + " 北京时间";
+$("updated").textContent = "数据时间 " + market.generated_at.slice(0, 16).replace("T", " ") + " 北京时间";
 $("source").lastElementChild.textContent = market.demo ? "示例数据" : "天勤量化";
 $("source").classList.toggle("sample", market.demo);
 const missing = market.expected - rows.length;

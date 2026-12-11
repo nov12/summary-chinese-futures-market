@@ -14,6 +14,9 @@
   --up-tint: #faeee9;
   --down: #277456;
   --down-tint: #e6f2e9;
+  --heat-high: #8e1f29;
+  --heat-mid: #f7f8f9;
+  --heat-low: #165d3c;
   --radius: 15px;
   font: 15px/1.5 "Inter", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
 }
@@ -115,7 +118,7 @@ h1, h2, p { margin: 0; }
 .exchange-track i { display: block; height: 100%; width: var(--width); border-radius: inherit; background: #7b9ecb; }
 .exchange-row[aria-pressed="true"] .exchange-track i { background: var(--accent); }
 .empty { padding: 28px 20px 36px; text-align: center; color: var(--muted); font-size: 14px; }
-.heat-legend i { width: 76px; height: 9px; border-radius: 8px; background: linear-gradient(90deg, #a9c3e4, #f6f7fa, #e7d3a2); border: 1px solid var(--line); }
+.heat-legend i { width: 76px; height: 9px; border-radius: 8px; background: linear-gradient(90deg, var(--heat-high), var(--heat-mid), var(--heat-low)); border: 1px solid var(--line); }
 .scroll-hint { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .scroll-hint span { color: var(--accent); }
 .table-scroll { overflow: auto; max-height: min(660px, 64svh); padding-bottom: 2px; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); }
@@ -146,9 +149,20 @@ th button:hover, .product-link:hover { color: var(--accent); text-decoration: un
 .heat-grid th, .heat-grid td { text-align: center; }
 .heat-grid th:first-child { text-align: left; min-width: 130px; }
 .heat-grid tbody td { padding: 5px 7px; }
-.heat-cell { --heat-color: 55 107 173; width: 100%; min-height: 34px; padding: 5px 10px; border: 0; border-radius: 6px; background: rgb(var(--heat-color) / var(--heat-alpha)); font-weight: 650; }
-.heat-cell.high { --heat-color: 186 144 50; }
-.heat-cell.missing { --heat-color: 118 129 145; }
+.heat-cell {
+  --heat-color: var(--heat-low);
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--heat-color) var(--heat-strength), var(--heat-mid));
+  color: #000;
+  font-weight: 650;
+}
+.heat-cell.high { --heat-color: var(--heat-high); }
+.heat-cell.strong { color: #fff; }
+.heat-cell.missing { background: #edf1f6; color: var(--muted); }
 .heat-cell:hover { box-shadow: inset 0 0 0 1px #6682a4; }
 .product-filter select { max-width: min(246px, 65vw); }
 .trend-content { padding: 0 22px 20px; }
