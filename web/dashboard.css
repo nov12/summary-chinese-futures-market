@@ -52,9 +52,7 @@ h1, h2, p { margin: 0; }
 .source.sample { background: #f7eedb; color: #775324; }
 .source.sample i { background: #b17d39; }
 .intro { display: flex; justify-content: space-between; align-items: end; gap: 24px; padding: 28px 0 17px; }
-.session { color: var(--accent); font-size: 13px; font-weight: 650; letter-spacing: .06em; }
-.session time { margin-left: 9px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
-.intro h1 { margin: 4px 0 0; font-size: clamp(28px, 4vw, 43px); font-weight: 800; letter-spacing: -.035em; line-height: 1.2; }
+.intro h1 { margin: 0; font-size: clamp(28px, 4vw, 43px); font-weight: 800; letter-spacing: -.035em; line-height: 1.2; }
 .data-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .button { display: inline-flex; justify-content: center; align-items: center; gap: 9px; min-height: 38px; border: 1px solid transparent; border-radius: 9px; padding: 7px 13px; font-weight: 650; font-size: 13px; white-space: nowrap; }
 .subtle { color: var(--accent); background: var(--accent-soft); }

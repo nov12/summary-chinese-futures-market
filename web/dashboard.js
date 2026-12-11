@@ -514,8 +514,6 @@ function render() {
   if (state.panel === "table-view") renderTable(matches);
 }
 
-$("session").dateTime = market.date;
-$("session").textContent = market.date;
 $("data-time").dateTime = market.data_time ?? market.date;
 $("data-time").textContent = market.data_time
   ? market.data_time.slice(0, 16).replace("T", " ") + " 北京时间"

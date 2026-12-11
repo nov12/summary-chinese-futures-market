@@ -24,10 +24,7 @@
 
   <main class="shell">
     <section class="intro" aria-labelledby="main-title">
-      <div>
-        <div class="session">最近交易日 <time id="session"></time></div>
-        <h1 id="main-title">期货市场行情</h1>
-      </div>
+      <h1 id="main-title">期货市场行情</h1>
       <div class="data-time" title="最新交易日最后一根已结束分钟线的结束时间">数据时间 <time id="data-time">—</time></div>
     </section>
 
@@ -137,7 +134,7 @@
       <details id="methodology">
         <summary>数据来源与计算口径</summary>
         <ul>
-          <li>正式数据来自天勤量化的期货品种指数（日线，代码前缀 KQ.i@）。各品种以其最新可用日线为准，涨跌排行只统计看板所列最近交易日。</li>
+          <li>正式数据来自天勤量化的期货品种指数（日线，代码前缀 KQ.i@）。各品种以其最新可用日线为准，涨跌排行统计最新交易日。</li>
           <li>数据时间按北京时间显示。比较国债期货和黄金指数在最新交易日的最后一根已结束分钟线，取较晚的结束时间。两者都缺少对应分钟线时显示交易日。</li>
           <li>日涨跌以相邻两根日线的收盘价计算。历史区间按自然日向前计算，包含最新日线。历史较短的品种使用可用日线。</li>
           <li>区间位置为（收盘价 − 区间最低价）÷（区间最高价 − 区间最低价）。区间没有波动时以「—」显示。</li>
