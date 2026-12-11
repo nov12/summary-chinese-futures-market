@@ -12,7 +12,9 @@ from tempfile import NamedTemporaryFile
 from market import Bar
 
 
-DAILY_COLUMNS = ("exchange", "symbol", "trade_date", "open", "high", "low", "close")
+PRICE_COLUMNS = ("open", "high", "low", "close")
+LEGACY_DAILY_COLUMNS = ("exchange", "symbol", "trade_date", *PRICE_COLUMNS)
+DAILY_COLUMNS = (*LEGACY_DAILY_COLUMNS, "bar_time")
 PRODUCT_COLUMNS = ("exchange", "symbol", "name", "backfill_bars")
 
 
@@ -23,10 +25,10 @@ class ProductHistory:
     bars: list[Bar]
 
 
-def read_csv(path, columns):
+def read_csv(path, *schemas):
     with path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
-        if reader.fieldnames != list(columns):
+        if tuple(reader.fieldnames or ()) not in schemas:
             raise ValueError(f"{path.name} 的 CSV 列与预期不符")
         for row in reader:
             if None in row or None in row.values():
@@ -46,13 +48,13 @@ def read_archive(directory):
             metadata[(row["exchange"], row["symbol"])] = (row["name"], int(row["backfill_bars"]))
 
     bars = defaultdict(dict)
-    for row in read_csv(daily, DAILY_COLUMNS):
+    for row in read_csv(daily, DAILY_COLUMNS, LEGACY_DAILY_COLUMNS):
         key = (row["exchange"], row["symbol"])
         day = date.fromisoformat(row["trade_date"]).isoformat()
-        prices = [float(row[field]) for field in DAILY_COLUMNS[3:]]
+        prices = [float(row[field]) for field in PRICE_COLUMNS]
         if not all(map(isfinite, prices)):
             raise ValueError(f"daily.csv 包含无效价格 {key[0]}.{key[1]} {day}")
-        bars[key][day] = Bar(day, *prices)
+        bars[key][day] = Bar(day, *prices, row.get("bar_time") or None)
 
     return {
         key: ProductHistory(*metadata.get(key, (key[1], 0)), sorted(series.values()))
@@ -79,7 +81,7 @@ def write_archive(directory, archive):
     directory.mkdir(parents=True, exist_ok=True)
     products = sorted(archive.items())
     write_csv(directory / "daily.csv", DAILY_COLUMNS, (
-        (*key, bar.date, *map(float, bar[1:]))
+        (*key, bar.date, *map(float, bar[1:5]), bar.timestamp)
         for key, product in products
         for bar in product.bars
     ))

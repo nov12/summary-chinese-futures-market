@@ -27,7 +27,7 @@
         <div class="session">最近交易日 <time id="session"></time></div>
         <h1 id="main-title">期货市场行情</h1>
       </div>
-      <span id="updated"></span>
+      <div class="data-time" title="最新日线的起始时间">数据时间 <time id="data-time">—</time></div>
     </section>
 
     <noscript><p class="notice">请启用 JavaScript 查看行情看板。</p></noscript>
@@ -131,6 +131,7 @@
         <summary>数据来源与计算口径</summary>
         <ul>
           <li>正式数据来自天勤量化的期货品种指数（日线，代码前缀 KQ.i@）。各品种以其最新可用日线为准，涨跌排行只统计看板所列最近交易日。</li>
+          <li>数据时间取最新交易日的日线起始时间，按北京时间显示。夜盘日线的起始时间可能在交易日前一晚。</li>
           <li>日涨跌以相邻两根日线的收盘价计算。历史区间按自然日向前计算，包含最新日线。历史较短的品种使用可用日线。</li>
           <li>区间位置为（收盘价 − 区间最低价）÷（区间最高价 − 区间最低价）。区间没有波动时以「—」显示。</li>
           <li>极值距离以日线高点或低点各自为基准。距离不超过 5% 时标记为近高或近低，取距离最小的一项。距离相同时优先取更长周期，再优先取高点。</li>

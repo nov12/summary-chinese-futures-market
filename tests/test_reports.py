@@ -27,9 +27,19 @@ class MarketReportTests(unittest.TestCase):
             columns=["datetime", "open", "high", "low", "close"],
         )
         self.assertEqual(normalize_bars(frame), [
-            Bar("2025-05-23", 100, 110, 99, 104),
-            Bar("2025-05-26", 104, 108, 101, 106),
+            Bar("2025-05-23", 100, 110, 99, 104, "2025-05-23T15:00:00+08:00"),
+            Bar("2025-05-26", 104, 108, 101, 106, "2025-05-26T09:00:00+08:00"),
         ])
+
+    def test_snapshot_uses_the_source_bar_time_for_an_evening_session(self):
+        frame = pd.DataFrame([{
+            "datetime": timestamp("2025-05-23 21:00"), "open": 100,
+            "high": 110, "low": 95, "close": 106
+        }])
+        row = summarize_instrument("SHFE", "cu", "沪铜", normalize_bars(frame), [91])
+        snapshot = market_snapshot([row], [91], 1)
+        self.assertEqual(snapshot["date"], "2025-05-26")
+        self.assertEqual(snapshot["data_time"], "2025-05-23T21:00:00+08:00")
 
     def test_proximity_uses_the_daily_low_and_longest_tied_window(self):
         bars = [

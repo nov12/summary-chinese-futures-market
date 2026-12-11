@@ -99,9 +99,11 @@ class TqdataClient:
 
         logger.info("正在请求 %d 个商品与金融期货指数的日线数据。", len(indices))
         refreshed = 0
+        requested_bars = 0
         for contract, key in indices.items():
             previous = history.get(key)
             length = update_length(previous, self.intervals[0], as_of)
+            requested_bars += length
             frame = self.query_history(contract, length=length)
             incoming = [bar for bar in normalize_bars(frame) if bar.date <= cutoff]
             if not incoming:
@@ -118,6 +120,7 @@ class TqdataClient:
         if not refreshed:
             raise RuntimeError("本次未取得可用的日线数据，未更新归档与页面")
         self.archive = history
+        logger.info("更新了 %d/%d 个品种，本次共请求 %d 根日线。", refreshed, len(indices), requested_bars)
 
     def query_names(self, contracts):
         if not contracts:

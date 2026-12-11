@@ -51,7 +51,8 @@ def demo_snapshot(intervals):
             opening = close * (1 + rng.uniform(-0.011, 0.011))
             bars.append(Bar(
                 day, round(opening, 3), round(max(opening, close) * 1.006, 3),
-                round(min(opening, close) * 0.994, 3), round(close, 3)
+                round(min(opening, close) * 0.994, 3), round(close, 3),
+                f"{day}T09:00:00+08:00",
             ))
         rows.append(summarize_instrument(exchange, symbol, name, bars, intervals))
     return market_snapshot(rows, intervals, len(rows), demo=True)

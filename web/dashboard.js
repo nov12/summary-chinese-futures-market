@@ -479,7 +479,10 @@ function render() {
 
 $("session").dateTime = market.date;
 $("session").textContent = market.date;
-$("updated").textContent = "数据时间 " + market.generated_at.slice(0, 16).replace("T", " ") + " 北京时间";
+if (market.data_time) {
+  $("data-time").dateTime = market.data_time;
+  $("data-time").textContent = market.data_time.slice(0, 19).replace("T", " ") + " 北京时间";
+}
 $("source").lastElementChild.textContent = market.demo ? "示例数据" : "天勤量化";
 $("source").classList.toggle("sample", market.demo);
 const missing = market.expected - rows.length;

@@ -25,6 +25,7 @@ class Bar(NamedTuple):
     high: float
     low: float
     close: float
+    timestamp: str | None = None
 
 
 def normalize_intervals(days):
@@ -62,7 +63,7 @@ def normalize_bars(frame):
         opening, high, low, close = map(float, values)
         if low <= min(opening, close) <= max(opening, close) <= high:
             day = trading_date(timestamp)
-            bars[day] = Bar(day, opening, high, low, close)
+            bars[day] = Bar(day, opening, high, low, close, timestamp.isoformat())
     return list(bars.values())
 
 
@@ -108,6 +109,7 @@ def summarize_instrument(exchange, symbol, name, bars, intervals):
         "symbol": symbol,
         "name": name,
         "date": latest.date,
+        "bar_time": latest.timestamp,
         "open": latest.open,
         "high": latest.high,
         "low": latest.low,
@@ -117,16 +119,21 @@ def summarize_instrument(exchange, symbol, name, bars, intervals):
         "signal_days": signal_days,
         "distance": distance,
         "windows": windows,
-        "history": [bar for bar in bars if bar.date >= cut],
+        "history": [bar[:5] for bar in bars if bar.date >= cut],
     }
 
 
 def market_snapshot(instruments, intervals, expected, demo=False):
     if not instruments:
         raise RuntimeError("没有可用的日线数据，未生成报表")
+    latest_date = max(row["date"] for row in instruments)
+    bar_times = (
+        row["bar_time"] for row in instruments if row["date"] == latest_date and row["bar_time"]
+    )
     return {
         "generated_at": datetime.now(SHANGHAI).isoformat(timespec="seconds"),
-        "date": max(row["date"] for row in instruments),
+        "date": latest_date,
+        "data_time": max(bar_times, default=None),
         "demo": demo,
         "intervals": sorted(intervals),
         "exchanges": EXCHANGES,

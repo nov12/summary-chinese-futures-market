@@ -1,0 +1,41 @@
+# 运行与部署
+
+## 本地预览
+
+使用 Python 3.12。在项目目录中安装依赖并生成示例页面，双击打开 `site/index.html` 即可查看。
+
+```bash
+python -m pip install -r requirements.txt
+python main.py --demo
+```
+
+要生成行情报表，设置 `TQ_USERNAME` 和 `TQ_PASSWORD` 后运行：
+
+```bash
+python main.py --archive ./market-archive --output site/index.html
+```
+
+`--archive` 在这个目录里保存日线 CSV，下次只补需要的数据。复制 [config.sample.yaml](../config.sample.yaml) 为 `config.yaml` 后，`python main.py` 也可以按配置保存 HTML 和发送邮件。程序优先读取 `/etc/scfm_config.yaml`，用 `--config` 可以指定其他路径。带 `--output` 或 `--demo` 时只生成页面。
+
+也可以用 Docker 生成示例：
+
+```bash
+docker build -t chinese-futures .
+docker run --rm -v "$PWD:/workdir" chinese-futures python /app/main.py --demo
+```
+
+## 发布到 GitHub Pages
+
+1. 在仓库 **Settings → Pages** 中选择 **GitHub Actions** 作为发布来源。
+2. 在 **Settings → Secrets and variables → Actions** 中添加 `TQ_USERNAME` 和 `TQ_PASSWORD`。公开仓库的行情归档和网页都可被读取，请使用许可覆盖公开发布的行情来源。
+3. 在默认分支的 **Actions → 更新期货行情并发布 Pages → Run workflow** 手动运行一次。之后由工作流定时更新，构建失败时保留上一次成功发布的页面。[发布工作流](../.github/workflows/daily-pages.yml)
+
+这个项目的 `/qh/` 入口在个人站点上做静态跳转。日报和 CSV 更新都在期货项目仓库完成。[线上看板](https://nov12.github.io/qh/)
+
+## 数据口径
+
+- 日线来自天勤的期货品种指数（`KQ.i@`）。页面用北京时间显示最新日线的起始时间，夜盘日线的起始时间可能在交易日前一晚。
+- 默认区间为 91、182、365 和 547 个自然日，截止到各品种最新可用日线。历史不足时使用已有记录。
+- 日涨跌比较相邻日线的收盘价。区间位置用 0% 表示周期最低、100% 表示周期最高。区间没有波动时显示「—」。
+- 日线最高或最低距对应极值不超过 5% 时，标记最接近的极值。距离相同先取更长周期，再取高点。
+- 总览只统计页面所列最近交易日的涨跌。周六和节假日展示最近可用交易日，页面也会标示较早的日线和覆盖缺口。

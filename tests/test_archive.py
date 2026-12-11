@@ -23,7 +23,10 @@ def daily_frame(rows):
 
 class ArchiveTests(unittest.TestCase):
     def test_daily_csv_round_trip_and_no_changes_on_repeat(self):
-        bars = [Bar("2025-05-23", 105, 110, 100, 109), Bar("2025-05-26", 108, 115, 102, 110)]
+        bars = [
+            Bar("2025-05-23", 105, 110, 100, 109),
+            Bar("2025-05-26", 108, 115, 102, 110, "2025-05-23T21:00:00+08:00"),
+        ]
         original = {("SHFE", "au"): ProductHistory("黄金", 547, bars)}
 
         with tempfile.TemporaryDirectory() as directory:
@@ -35,6 +38,19 @@ class ArchiveTests(unittest.TestCase):
 
             write_archive(path, read_archive(path))
             self.assertEqual({file.name: file.read_bytes() for file in path.iterdir()}, first)
+
+    def test_existing_archive_without_bar_times_is_preserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "daily.csv").write_text(
+                "exchange,symbol,trade_date,open,high,low,close\nSHFE,au,2025-05-23,105,110,100,109\n",
+                encoding="utf-8",
+            )
+            archive = read_archive(path)
+            old_bar = archive[("SHFE", "au")].bars[0]
+            self.assertEqual(old_bar, Bar("2025-05-23", 105, 110, 100, 109))
+            write_archive(path, archive)
+            self.assertEqual(read_archive(path), archive)
 
     def test_fetch_length_covers_gaps_and_expanded_windows(self):
         bar = Bar("2025-05-23", 100, 110, 95, 106)
