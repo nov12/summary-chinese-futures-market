@@ -28,6 +28,13 @@ class Bar(NamedTuple):
     timestamp: str | None = None
 
 
+class LevelSignal(NamedTuple):
+    kind: str
+    days: int | None = None
+    distance: float | None = None
+    reference: float | None = None
+
+
 def normalize_intervals(days):
     if not days or any(type(day) is not int or not 1 <= day <= 10000 for day in days):
         raise ValueError("统计周期必须为 1–10000 之间的整数天数")
@@ -74,35 +81,55 @@ def percent_difference(current, reference):
     return value if isfinite(value) else None
 
 
+def select_level_signal(latest, reference_windows):
+    signals = []
+    has_reference = False
+    for days, high, low in reference_windows:
+        has_reference = True
+        for side, price, reference, crossed in (
+            ("high", latest.high, high, latest.high > high),
+            ("low", latest.low, low, latest.low < low),
+        ):
+            change = percent_difference(price, reference)
+            distance = abs(change) if change is not None else None
+            if crossed:
+                signals.append(LevelSignal(f"break_{side}", days, distance, reference))
+            elif distance is not None and distance <= 5:
+                signals.append(LevelSignal(f"near_{side}", days, distance, reference))
+
+    breakouts = [signal for signal in signals if signal.kind.startswith("break_")]
+    if breakouts:
+        return max(breakouts, key=lambda signal: (signal.days, signal.distance or 0))
+    if signals:
+        return min(signals, key=lambda signal: (signal.distance, -signal.days))
+    return LevelSignal("neutral" if has_reference else "insufficient")
+
+
 def summarize_instrument(exchange, symbol, name, bars, intervals):
     latest = bars[-1]
     latest_date = date.fromisoformat(latest.date)
     windows = {}
-    closest = None
+    reference_windows = []
     cut = latest.date
 
     for days in intervals:
         start = (latest_date - timedelta(days=days - 1)).isoformat()
         cut = min(cut, start)
         sample = [bar for bar in bars if bar.date >= start]
-        high = max(bar.high for bar in sample)
-        low = min(bar.low for bar in sample)
+        previous = sample[:-1]
+        high = max((bar.high for bar in previous), default=latest.high)
+        low = min((bar.low for bar in previous), default=latest.low)
+        if previous:
+            reference_windows.append((days, high, low))
+        high, low = max(high, latest.high), min(low, latest.low)
         windows[days] = {
             "high": high,
             "low": low,
             "position": (latest.close - low) / (high - low) * 100 if high > low else None,
             "count": len(sample),
         }
-        for side, current, extreme in (("high", latest.high, high), ("low", latest.low, low)):
-            # Measure each gap against the corresponding daily high or low.
-            difference = percent_difference(extreme, current)
-            if difference is None:
-                continue
-            distance = abs(difference)
-            if distance <= 5 and (closest is None or distance < closest[2]):
-                closest = (side, days, distance)
 
-    signal, signal_days, distance = closest or ("neutral", None, None)
+    signal = select_level_signal(latest, reference_windows)
     return {
         "id": f"{exchange}.{symbol}",
         "exchange": exchange,
@@ -115,9 +142,10 @@ def summarize_instrument(exchange, symbol, name, bars, intervals):
         "low": latest.low,
         "close": latest.close,
         "change": percent_difference(latest.close, bars[-2].close) if len(bars) > 1 else None,
-        "signal": signal,
-        "signal_days": signal_days,
-        "distance": distance,
+        "signal": signal.kind,
+        "signal_days": signal.days,
+        "distance": signal.distance,
+        "reference_price": signal.reference,
         "windows": windows,
         "history": [bar[:5] for bar in bars if bar.date >= cut],
     }
@@ -147,9 +175,10 @@ def summary_dataframe(snapshot):
     rows = []
     days = sorted(snapshot["intervals"], reverse=True)
     for item in snapshot["rows"]:
+        side = item["signal"].rsplit("_", 1)[-1]
         row = {
             "合约": item["symbol"],
-            "方向": {"high": "多", "low": "空", "neutral": "—"}[item["signal"]],
+            "方向": {"high": "多", "low": "空"}.get(side, "—"),
             "天数": item["signal_days"] or 0,
             "距离%": item["distance"] or 0,
             "今日最高": item["high"],

@@ -41,16 +41,16 @@ class MarketReportTests(unittest.TestCase):
         self.assertEqual(snapshot["date"], "2025-05-26")
         self.assertEqual(snapshot["data_time"], "2025-05-23T21:00:00+08:00")
 
-    def test_proximity_uses_the_daily_low_and_longest_tied_window(self):
+    def test_near_low_uses_the_historical_low_and_longest_tied_window(self):
         bars = [
             Bar("2025-05-26", 105, 125, 98, 109),
             Bar("2025-05-27", 105, 125, 98, 104),
             Bar("2025-05-28", 106, 115, 100, 110),
         ]
         row = summarize_instrument("SHFE", "cu", "沪铜", bars, [5, 2])
-        self.assertEqual(row["signal"], "low")
+        self.assertEqual(row["signal"], "near_low")
         self.assertEqual(row["signal_days"], 5)
-        self.assertEqual(row["distance"], 2)
+        self.assertAlmostEqual(row["distance"], 2 / 98 * 100)
         self.assertEqual(row["windows"][2]["count"], 2)
         self.assertAlmostEqual(row["windows"][5]["position"], 100 * 12 / 27)
         self.assertAlmostEqual(row["change"], 100 * 6 / 104)
@@ -58,11 +58,26 @@ class MarketReportTests(unittest.TestCase):
         self.assertEqual(report.iloc[0]["方向"], "空")
         self.assertEqual(report.iloc[0]["5天内最低"], 98)
 
+    def test_breakout_compares_with_earlier_bars_instead_of_todays_range(self):
+        earlier = Bar("2025-05-26", 105, 110, 100, 104)
+        high = Bar("2025-05-27", 105, 120, 102, 113)
+        low = Bar("2025-05-27", 105, 108, 90, 94)
+
+        rise = summarize_instrument("SHFE", "cu", "沪铜", [earlier, high], [365, 91])
+        self.assertEqual((rise["signal"], rise["signal_days"], rise["reference_price"]), ("break_high", 365, 110))
+        self.assertAlmostEqual(rise["distance"], 10 / 110 * 100)
+        self.assertEqual(rise["windows"][365]["high"], 120)
+
+        fall = summarize_instrument("SHFE", "cu", "沪铜", [earlier, low], [365, 91])
+        self.assertEqual((fall["signal"], fall["signal_days"], fall["reference_price"]), ("break_low", 365, 100))
+        self.assertEqual(fall["distance"], 10)
+
     def test_flat_window_and_one_bar_can_be_published(self):
         row = summarize_instrument("SHFE", "cu", "</script>", [
             Bar("2025-05-28", 100, 100, 100, 100)
         ], [91])
         self.assertIsNone(row["change"])
+        self.assertEqual(row["signal"], "insufficient")
         self.assertIsNone(row["windows"][91]["position"])
         with TemporaryDirectory() as directory:
             path = Path(directory) / "site" / "index.html"

@@ -49,11 +49,14 @@
           <input id="search" type="search" placeholder="搜索品种名称或代码" aria-label="搜索品种名称或代码">
         </label>
         <label class="filter"><span>交易所</span><select id="exchange" aria-label="交易所"><option value="">全部交易所</option></select></label>
-        <label class="filter"><span>极值状态</span><select id="signal" aria-label="极值状态">
+        <label class="filter"><span>高低点</span><select id="signal" aria-label="高低点状态">
           <option value="">全部状态</option>
-          <option value="high">接近高点</option>
-          <option value="low">接近低点</option>
+          <option value="break_high">突破高点</option>
+          <option value="break_low">跌破低点</option>
+          <option value="near_high">接近高点</option>
+          <option value="near_low">接近低点</option>
           <option value="neutral">区间内</option>
+          <option value="insufficient">历史不足</option>
         </select></label>
         <label id="days-filter" class="filter" hidden><span>周期</span><select id="days" aria-label="统计周期"></select></label>
         <button id="reset" class="button subtle" type="button" hidden>清除筛选</button>
@@ -66,7 +69,7 @@
       <section class="view" id="table-view" role="tabpanel" aria-labelledby="tab-table">
         <div class="panel">
           <header class="panel-head">
-            <div><h2>期货品种汇总</h2><p>点击列标题排序，点击品种查看日线走势</p></div>
+            <div><h2>期货品种汇总</h2><p>收盘位置以区间最低为 0%，最高为 100%。点击品种查看走势。</p></div>
             <span id="table-hint" class="scroll-hint" hidden>横向滚动查看更多列 <span aria-hidden="true">↔</span></span>
           </header>
           <p id="table-empty" class="empty" hidden>当前筛选条件下没有品种。</p>
@@ -96,8 +99,11 @@
       <section class="view" id="heatmap" role="tabpanel" aria-labelledby="tab-heatmap" hidden>
         <div class="panel">
           <header class="panel-head">
-            <div><h2>收盘价区间位置</h2><p>点击单元格查看对应周期的走势</p></div>
-            <div class="heat-legend" aria-label="从 100% 区间高点到 0% 区间低点"><span>靠近高点</span><i></i><span>靠近低点</span></div>
+            <div><h2>收盘价在区间内的位置</h2><p>每格以对应周期的最低价和最高价为两端，标出最新收盘价的位置。点击单元格查看走势。</p></div>
+            <div class="heat-legend" aria-label="收盘位置刻度">
+              <i aria-hidden="true"></i>
+              <div class="heat-scale"><span>最高 100%</span><span>中间 50%</span><span>最低 0%</span></div>
+            </div>
           </header>
           <p id="heat-empty" class="empty" hidden>当前筛选条件下没有品种。</p>
           <div id="heat-scroll" class="table-scroll" tabindex="0" role="region" aria-label="区间热力图">
@@ -134,7 +140,7 @@
           <li>数据时间取最新交易日的日线起始时间，按北京时间显示。夜盘日线的起始时间可能在交易日前一晚。</li>
           <li>日涨跌以相邻两根日线的收盘价计算。历史区间按自然日向前计算，包含最新日线。历史较短的品种使用可用日线。</li>
           <li>区间位置为（收盘价 − 区间最低价）÷（区间最高价 − 区间最低价）。区间没有波动时以「—」显示。</li>
-          <li>极值距离以日线高点或低点各自为基准。距离不超过 5% 时标记为近高或近低，取距离最小的一项。距离相同时优先取更长周期，再优先取高点。</li>
+          <li>高低点状态用最新日线的最高价和最低价，与同周期内较早日线的高低点比较。突破优先展示最长周期，接近则展示距离最小且在 5% 以内的一项。旁边的百分比以参考高低价为基准。</li>
         </ul>
       </details>
     </footer>

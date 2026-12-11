@@ -3,7 +3,14 @@
 const $ = (id) => document.getElementById(id);
 const market = JSON.parse($("snapshot").textContent);
 const rows = market.rows;
-const labels = { high: "接近高点", low: "接近低点", neutral: "区间内" };
+const signalLabels = {
+  break_high: ["突破", "高点"],
+  break_low: ["跌破", "低点"],
+  near_high: ["接近", "高点"],
+  near_low: ["接近", "低点"],
+  neutral: ["区间内"],
+  insufficient: ["历史不足"]
+};
 const digits = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 });
 const percentages = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const chartDigits = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 5 });
@@ -31,6 +38,29 @@ const signClass = (value) => value > 0 ? "up" : value < 0 ? "down" : "";
 const signedPercent = (value) => (value > 0 ? "+" : "") + percent(value);
 const nameOf = (row) => row.name === row.symbol ? row.symbol.toUpperCase() : row.name;
 
+function signalLabel(row) {
+  const [action, level] = signalLabels[row.signal];
+  return level ? action + " " + row.signal_days + " 天" + level : action;
+}
+
+function signalStatus(row) {
+  const node = element("div", undefined, "signal-status");
+  const [, level] = signalLabels[row.signal];
+  const tone = row.signal.endsWith("_high") ? "high" : row.signal.endsWith("_low") ? "low" : "";
+  node.append(element("span", signalLabel(row), "signal " + tone));
+  if (level) node.title = "参考" + level + " " + number(row.reference_price);
+  if (row.distance != null) {
+    const prefix = { break_high: "高出", break_low: "低于" }[row.signal] ?? "相距";
+    node.append(element("span", prefix + " " + percent(row.distance), "signal-distance"));
+  }
+  return node;
+}
+
+function rangeTitle(row, range) {
+  return "当前收盘 " + number(row.close) + " · 区间最低 " + number(range.low) +
+    " · 区间最高 " + number(range.high);
+}
+
 function option(value, text) {
   const node = element("option", text);
   node.value = value;
@@ -42,13 +72,13 @@ function renderMetrics() {
   const changes = current.filter((row) => row.change != null);
   const up = changes.filter((row) => row.change > 0).length;
   const down = changes.filter((row) => row.change < 0).length;
-  const highs = current.filter((row) => row.signal === "high").length;
-  const lows = current.filter((row) => row.signal === "low").length;
+  const highs = current.filter((row) => row.signal.endsWith("_high")).length;
+  const lows = current.filter((row) => row.signal.endsWith("_low")).length;
   const metrics = [
     { title: "覆盖品种", value: rows.length, detail: "覆盖 " + new Set(rows.map((row) => row.exchange)).size + " 家交易所", icon: "▦" },
     { title: "上涨品种", value: up, detail: "可比品种 " + changes.length + " 个", icon: "↗", tone: "up" },
     { title: "下跌品种", value: down, detail: "持平 " + (changes.length - up - down) + " 个", icon: "↘", tone: "down" },
-    { title: "接近区间极值", value: highs + lows, detail: "近高 " + highs + " · 近低 " + lows, icon: "◈" }
+    { title: "高低点提醒", value: highs + lows, detail: "高点 " + highs + " · 低点 " + lows, icon: "◈" }
   ];
   for (const metric of metrics) {
     const card = element("article", undefined, "metric");
@@ -181,8 +211,9 @@ function renderHeatmap(matches) {
       // Switch to white text at the contrast threshold for each color.
       button.classList.toggle("strong", intensity >= (high ? 0.71 : 0.77));
       button.style.setProperty("--heat-strength", (intensity * 100) + "%");
-      button.title = number(window.low) + " – " + number(window.high) + " · " + window.count + " 根日线";
-      button.setAttribute("aria-label", nameOf(row) + " " + days + "天，区间位置 " + percent(window.position) + "，查看走势");
+      button.title = rangeTitle(row, window) + " · " + window.count + " 根日线";
+      button.setAttribute("aria-label", nameOf(row) + " " + days + "天，收盘位置 " +
+        percent(window.position) + "，" + button.title + "，查看走势");
       button.addEventListener("click", () => showTrend(row.id, days));
       const cell = element("td");
       cell.append(button);
@@ -209,7 +240,13 @@ function tableColumns() {
   const ranges = periods.flatMap((days) => [
     { key: "high-" + days, label: days + "天最高", get: (r) => r.windows[days].high, format: number },
     { key: "low-" + days, label: days + "天最低", get: (r) => r.windows[days].low, format: number },
-    { key: "position-" + days, label: days + "天区间位置", get: (r) => r.windows[days].position, format: percent }
+    { key: "position-" + days, label: days + "天收盘位置", get: (r) => r.windows[days].position,
+      render: (row) => {
+        const range = row.windows[days];
+        const position = element("span", percent(range.position));
+        position.title = rangeTitle(row, range);
+        return position;
+      } }
   ]);
   return [
     { key: "name", label: "期货品种", get: (r) => nameOf(r), render: productCell },
@@ -218,12 +255,9 @@ function tableColumns() {
       element("span", signedPercent(r.change), "change " + signClass(r.change)) },
     { key: "high", label: "日最高", get: (r) => r.high, format: number },
     { key: "low", label: "日最低", get: (r) => r.low, format: number },
-    { key: "signal", label: "极值状态", get: (r) => r.signal, render: (r) =>
-      element("span", labels[r.signal], "signal " + r.signal) },
+    { key: "signal", label: "高低点状态", get: signalLabel, render: signalStatus },
     { key: "exchange", label: "交易所", get: (r) => r.exchange, format: (v) => market.exchanges[v] },
-    ...ranges,
-    { key: "signalDays", label: "极值周期", get: (r) => r.signal_days, format: (v) => v == null ? "—" : v + "天" },
-    { key: "distance", label: "极值距离", get: (r) => r.distance, format: percent }
+    ...ranges
   ];
 }
 
@@ -423,13 +457,14 @@ function csvCell(value) {
 
 function downloadCsv() {
   const { matches } = filterRows();
-  const header = ["品种", "代码", "交易所", "交易日", "开盘", "最高", "最低", "收盘", "日涨跌%", "极值状态", "极值周期", "极值距离%", "数据类型"];
+  const header = ["品种", "代码", "交易所", "交易日", "开盘", "最高", "最低", "收盘", "日涨跌%",
+    "高低点状态", "参考价", "距参考价%", "数据类型"];
   for (const days of market.intervals) {
-    header.push(days + "天最高", days + "天最低", days + "天区间位置%", days + "天日线数量");
+    header.push(days + "天最高", days + "天最低", days + "天收盘位置%", days + "天日线数量");
   }
   const data = sortedRows(matches, tableColumns()).map((row) => {
     const cells = [row.name, row.symbol, row.exchange, row.date, row.open, row.high, row.low, row.close,
-      row.change, labels[row.signal], row.signal_days, row.distance, market.demo ? "示例" : "天勤量化"];
+      row.change, signalLabel(row), row.reference_price, row.distance, market.demo ? "示例" : "天勤量化"];
     for (const days of market.intervals) {
       const window = row.windows[days];
       cells.push(window.high, window.low, window.position, window.count);
