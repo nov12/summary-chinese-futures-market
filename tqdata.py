@@ -1,308 +1,193 @@
-import re
-import time
-from datetime import date, datetime, timedelta
-from typing import Optional
+"""Market data adapter for Tianqin futures indices."""
 
-import numpy as np
+import logging
+import re
+from datetime import date, datetime
+
 import pandas as pd
-from tqsdk import TqApi, TqAuth
+
+from archive import ProductHistory
+from market import EXCHANGES, SHANGHAI, market_snapshot, normalize_bars, normalize_intervals
+from market import summarize_instrument, summary_dataframe
+
+
+logger = logging.getLogger(__name__)
+FUTURE = re.compile(r"([A-Z]+)\.([A-Za-z]+)\d+")
+CONTINUOUS = re.compile(r"KQ\.[im]@([A-Z]+)\.([A-Za-z]+)")
+MAX_KLINE_BARS = 10000
+
+
+def update_length(product, required_bars, as_of):
+    if product is None:
+        return max(2, required_bars)
+    gap = (as_of - date.fromisoformat(product.bars[-1].date)).days
+    backfill = required_bars if product.backfill_bars < required_bars else 0
+    # Overlap the previous two days to merge revised bars and cover non-trading days.
+    return min(MAX_KLINE_BARS, max(3, gap + 2, backfill))
 
 
 class TqdataClient:
-    """
-    Client for querying history data from Tianqin.
-    """
-
-    def __init__(self, username: str, password: str, *args, **kwargs):
+    def __init__(self, username: str, password: str, *, intervals=(90, 180, 270, 365)):
         self._username = username
         self._password = password
-        self.inited = False
+        self.api = None
+        self.intervals = normalize_intervals(intervals)
+        self.only_symbols = {}
+        self.current_symbol = {}
+        self.archive = {}
 
-        self.only_symbols: dict[list] = {}
-        self.current_symbol: dict[list] = {}
-        self.daily_data: dict[dict[pd.DataFrame]] = {}
-        self.intervals: dict[int] = kwargs.get("intervals", [90, 180, 270, 365])
+    @property
+    def inited(self):
+        return self.api is not None
 
-    def login(self) -> bool:
-        """"""
+    def login(self):
         if self.inited:
             return True
-        else:
-            # self.extremes
-            self.api = None
-
         if not self._username or not self._password:
             return False
 
+        from tqsdk import TqApi, TqAuth
+
         try:
             self.api = TqApi(auth=TqAuth(self._username, self._password))
+        except Exception as error:
+            logger.error("天勤登录失败（%s），请检查账号权限及网络。", type(error).__name__)
+        return self.inited
 
-        except Exception as e:
-            print(e)
-            return False
+    def close(self):
+        if self.inited:
+            api, self.api = self.api, None
+            api.close()
 
-        self.inited = True
-        return True
+    def reconnect(self):
+        self.close()
+        return self.login()
 
     def query_contracts(self):
         if not self.inited:
-            return None
+            return
+        contracts = {}
+        roots = {}
+        for contract in self.api.query_quotes(ins_class="FUTURE", expired=False):
+            match = FUTURE.fullmatch(contract)
+            if match and match[1] in EXCHANGES:
+                exchange, symbol = match.groups()
+                contracts.setdefault(exchange, set()).add(contract.split(".")[1])
+                roots.setdefault(exchange, set()).add(symbol)
 
-        print(f"{time.asctime()[4:-5]} - 正在查询全部合约……")
-        self.only_symbols.clear()
-        self.current_symbol.clear()
+        self.current_symbol = {exchange: sorted(items) for exchange, items in contracts.items()}
+        self.only_symbols = {exchange: sorted(items) for exchange, items in roots.items()}
 
-        # 获得全部合约
-        symbols = list(self.api.query_quotes(ins_class="FUTURE", expired=False))
-
-        # 将合约放入字典中
-        for symbol in symbols:
-            if "@" in symbol:
-                continue
-            exchange, symbol = symbol.split(".")
-            self.current_symbol.setdefault(exchange, []).append(symbol)
-
-            m = re.match(r"^([A-Za-z]+)", symbol)
-            root_symbol = m.group(1) if m else "".join(filter(str.isalpha, symbol))
-            self.only_symbols.setdefault(exchange, set()).add(root_symbol)
-
-        # 将合约排序
-        for exchange in self.only_symbols:
-            self.only_symbols[exchange] = sorted(self.only_symbols[exchange])
-            self.current_symbol[exchange].sort()
-
-    def reconnect(self):
-        print(f"{time.asctime()[4:-5]} - 正在重新连接……")
-        if self.api:
-            self.api.close()
-        self.inited = False
-        self.login()
-
-    def query_all_history(self):
+    def query_all_history(self, archive=None, *, as_of=None):
         if not self.inited:
-            return None
-
-        self.daily_data.clear()
-
-        for exchange in self.only_symbols.keys():
-            for symbol in self.only_symbols[exchange]:
-                contract = f"KQ.i@{exchange}.{symbol}"
-                print(f"{time.asctime()[4:-5]} - {contract}获取数据中……")
-                days = max(self.intervals)
-                df = self.query_history(contract, 86400, days)
-
-                # 将 datetime 设置为索引
-                df.set_index("datetime", inplace=True)
-
-                # 将纳秒时间 index 转换为 datetime index
-                # 如果时间不为index，则需要使用Series.dt.tz_localize('UTC').dt.tz_convert('Asia/Shanghai')
-                # 参考：https://stackoverflow.com/a/38488959/12846836
-                df.index = (
-                    pd.to_datetime(df.index, unit="ns")
-                    .tz_localize("UTC")
-                    .tz_convert("Asia/Shanghai")
-                )
-
-                self.daily_data.setdefault(exchange, {})[symbol] = df
-                time.sleep(0.00001)
-
-    def query_history(
-        self, contract: str, interval: int = 86400, length: int = 300
-    ) -> pd.DataFrame:
-        """
-        Query history bar data from Tqdata.
-        """
-        if not self.inited:
-            return None
-
-        # 如果合约不存在，则返回None
-        contract_split = contract.split(".")
-        if len(contract_split) == 3:
-            if contract_split[0] != "KQ":
-                return None
-            if contract_split[1].split("@")[1] not in self.current_symbol.keys():
-                return None
-            if contract_split[2] not in self.only_symbols[contract_split[1].split("@")[1]]:
-                return None
-        elif len(contract_split) == 2:
-            if contract_split[0] not in self.current_symbol.keys():
-                return None
-            if contract_split[1] not in self.current_symbol[contract_split[0]]:
-                return None
-        else:
-            return None
-
-        try:
-            # 如果合约存在，且有数据，则返回数据
-            df = self.api.get_kline_serial(contract, interval, length).sort_values(by=["datetime"])
-            print(f"{time.asctime()[4:-5]} - {contract}数据获取完成！共有数据{len(df)}条。")
-        except Exception as e:
-            print(f"{time.asctime()[4:-5]} - {contract}数据获取失败！错误信息：{e}")
-            return None
-
-        # self.reconnect()
-        return df
-
-    def generate_extreme_dataframe(self, days: Optional[list] = None) -> pd.DataFrame:
-        """
-        检查峰谷值
-        """
-        if len(self.daily_data) == 0:
             return
 
-        if days is None:
-            days = self.intervals
+        as_of = as_of or datetime.now(SHANGHAI).date()
+        cutoff = as_of.isoformat()
+        history = dict(archive or {})
+        contracts = {
+            f"KQ.i@{exchange}.{symbol}": (exchange, symbol)
+            for exchange, symbols in sorted(self.only_symbols.items())
+            for symbol in symbols
+        }
+        available = set(self.api.query_quotes(ins_class="INDEX"))
+        indices = {contract: key for contract, key in contracts.items() if contract in available}
+        names = self.query_names([
+            contract for contract, key in indices.items()
+            if key not in history or history[key].name == key[1]
+        ])
 
-        # 按照日期排序,倒序
-        days.sort(reverse=True)
+        logger.info("正在请求 %d 个商品与金融期货指数的日线数据。", len(indices))
+        refreshed = 0
+        for contract, key in indices.items():
+            previous = history.get(key)
+            length = update_length(previous, self.intervals[0], as_of)
+            frame = self.query_history(contract, length=length)
+            incoming = [bar for bar in normalize_bars(frame) if bar.date <= cutoff]
+            if not incoming:
+                logger.warning("%s 无可用日线。", contract)
+                continue
 
-        data = []
-        for exchange in self.daily_data.keys():
-            for symbol in self.daily_data[exchange].keys():
-                df = self.daily_data[exchange][symbol]
-                extreme_series = self.get_highest_lowest(df, days)
-                proximity_series = self.calculate_proximity(extreme_series)
-                series = pd.Series([symbol, 0], index=["symbol", "direction"])
-                series = pd.concat([series, proximity_series, extreme_series])
-                data.append(series)
+            merged = {bar.date: bar for bar in previous.bars} if previous else {}
+            merged.update((bar.date, bar) for bar in incoming)
+            name = names.get(contract) or (previous.name if previous else key[1])
+            depth = max(length, previous.backfill_bars if previous else 0)
+            history[key] = ProductHistory(name, depth, sorted(merged.values()))
+            refreshed += 1
 
-        # 将数据转换为DataFrame
-        df_all = pd.DataFrame(data, columns=data[0].index)
+        if not refreshed:
+            raise RuntimeError("本次未取得可用的日线数据，未更新归档与页面")
+        self.archive = history
 
-        df_all["ration"] = df_all["ration"] * 100
-        df_all["extrema_day"] = df_all["extrema_day"].astype(int)
+    def query_names(self, contracts):
+        if not contracts:
+            return {}
+        try:
+            info = self.api.query_symbol_info(contracts)
+            return {
+                instrument_id: name.removesuffix("指数").strip()
+                for instrument_id, name in zip(info["instrument_id"], info["instrument_name"])
+                if isinstance(name, str)
+            }
+        except Exception as error:
+            logger.warning("品种名称暂不可用，将显示代码（%s）。", type(error).__name__)
+            return {}
 
-        # 生成方向列
-        df_all["direction"] = df_all["extrema_day"].apply(
-            lambda x: "多" if x > 0 else "空" if x < 0 else "—"
-        )
-
-        # extrema_day列取绝对值
-        df_all["extrema_day"] = df_all["extrema_day"].abs()
-
-        # 保留所有float类型的列三位小数
-        float_cols = df_all.select_dtypes(include=["float"]).columns
-        df_all[float_cols] = df_all[float_cols].round(3)
-
-        # 将表头改为中文为生成表格做准备
-        df_all.columns = df_all.columns.str.replace("d_", "天内").str.replace("high", "最高")
-        df_all.columns = df_all.columns.str.replace("low", "最低").str.replace("today_", "今日")
-        df_all.columns = df_all.columns.str.replace("est", "").str.replace("symbol", "合约")
-        df_all.columns = df_all.columns.str.replace("ration", "距离%").str.replace(
-            "extrema_day", "天数"
-        )
-        df_all.columns = df_all.columns.str.replace("direction", "方向")
-
-        return df_all
-
-    def get_highest_lowest(self, df: pd.DataFrame, days: list) -> pd.Series:
-        """"""
-        highest_series = pd.Series()
-        lowest_series = pd.Series()
-
-        # 必须设置为相同时区，否则无法比较
-        now = pd.Timestamp.now(tz="Asia/Shanghai")
-
-        # 分别计算不同时间段内的最高和最低值，生成pandas.Series。
-        for day in days:
-            highest = df.loc[now - timedelta(day) :]["high"].max()
-            highest_series[f"{day}d_highest"] = highest
-
-            lowest = df.loc[now - timedelta(day) :]["low"].min()
-            lowest_series[f"{day}d_lowest"] = lowest
-
-        # 生成今日最高和最低值的Series
-        high = pd.Series([df.iloc[-1]["high"]], index=["today_high"])
-        low = pd.Series([df.iloc[-1]["low"]], index=["today_low"])
-
-        # 将所有Series合并然后返回
-        return pd.concat([high, highest_series, low, lowest_series])
-
-    def calculate_proximity(self, series: pd.Series) -> pd.Series:
-        """
-        计算接近度, 接近度越小, 越接近极值点。
-        series 为 get_highest_lowest 返回的 Series, 天数为倒序排列
-        """
-        proximity = pd.Series()
-
-        length = len(series)
-
-        # 计算接近度
-        high_series = series.iloc[: length // 2].map(
-            lambda x: abs(x - series["today_high"]) / series.iloc[0]
-        )[1:]
-        low_series = series.iloc[length // 2 :].map(lambda x: abs(series["today_low"] - x) / series.iloc[0])[
-            1:
-        ]
-
-        # 获取到接近度的最大索引
-        np.where(low_series == low_series.min())[0][-1]
-        np.where(high_series == high_series.min())[0][-1]
-
-        # 寻找最近的极值点天数与接近比例
-        if low_series.min() > 0.05 and high_series.min() > 0.05:
-            proximity["extrema_day"] = 0
-            proximity["ration"] = 0
-        elif low_series.min() < high_series.min():
-
-            # 获取最小值的索引，series 中天数为倒序排列，所以取第一个。
-            index = np.where(low_series == low_series.min())[0][0]
-
-            proximity["extrema_day"] = -1 * int(low_series.index[index].split("d")[0])
-            proximity["ration"] = low_series.min()
-        else:
-
-            # 获取最小值的索引，series 中天数为倒序排列，所以取第一个。
-            index = np.where(high_series == high_series.min())[0][0]
-
-            proximity["extrema_day"] = int(high_series.index[index].split("d")[0])
-            proximity["ration"] = high_series.min()
-
-        return proximity
-
-    def get_dominant(self, symbol) -> str:
-        """
-        查询当前合约的主力合约。
-        """
+    def query_history(self, contract, interval=86400, length=300):
         if not self.inited:
-            self.init()
-
-        if "." in symbol:
-            sb, exchange = symbol.split(".")
+            return None
+        continuous = CONTINUOUS.fullmatch(contract)
+        future = FUTURE.fullmatch(contract)
+        if continuous:
+            exchange, symbol = continuous.groups()
+            known = symbol in self.only_symbols.get(exchange, ())
+        elif future:
+            known = contract.split(".")[1] in self.current_symbol.get(future[1], ())
         else:
-            sb = symbol
-            exchange = None
-
-        underlying_symbol = re.sub(r"\d", "", sb)
-
-        if not underlying_symbol.isalpha():
+            return None
+        if not known:
             return None
 
         try:
-            dominant_symbol = self.api.query_cont_quotes(product_id=underlying_symbol)[0]
-            # 如果没有查到则重新改变 underlying_symbol 大小写
-        except IndexError:
-            if underlying_symbol.islower():
-                underlying_symbol = underlying_symbol.upper()
-            else:
-                underlying_symbol = underlying_symbol.lower()
-            dominant_symbol = self.api.query_cont_quotes(product_id=underlying_symbol)[0]
-
-        d_exchange, d_symbol = dominant_symbol.split(".")
-
-        if len(dominant_symbol) < 1:
-            print("Tqdata Debug 01:", dominant_symbol, re.sub(r"\D", "", dominant_symbol))
+            return self.api.get_kline_serial(contract, interval, length).sort_values("datetime")
+        except Exception as error:
+            logger.warning("%s 取数失败（%s）。", contract, type(error).__name__)
             return None
 
-        if exchange is None:
-            return d_symbol
-        else:
-            return f"{d_symbol}.{d_exchange}"
+    def snapshot(self, days=None):
+        intervals = self.intervals if days is None else normalize_intervals(days)
+        rows = [
+            summarize_instrument(
+                exchange, symbol, product.name, product.bars, intervals
+            )
+            for exchange, symbols in sorted(self.only_symbols.items())
+            for symbol in symbols
+            if (product := self.archive.get((exchange, symbol)))
+        ]
+        return market_snapshot(rows, intervals, sum(map(len, self.only_symbols.values())))
 
-    def is_trading(self, trade_date: datetime = None) -> bool:
-        if not self.inited:
-            self.init()
-        if trade_date is None:
-            trade_date = date.today()
+    def generate_extreme_dataframe(self, days=None):
+        if not self.archive:
+            return pd.DataFrame()
+        return summary_dataframe(self.snapshot(days))
+
+    def get_dominant(self, symbol):
+        if not self.login():
+            return None
+        product, _, exchange = symbol.partition(".")
+        product = re.sub(r"\d", "", product)
+        if not product.isalpha():
+            return None
+        for candidate in dict.fromkeys((product, product.swapcase())):
+            matches = self.api.query_cont_quotes(exchange_id=exchange or None, product_id=candidate)
+            if matches:
+                market, contract = matches[0].split(".", 1)
+                return f"{contract}.{market}" if exchange else contract
+        return None
+
+    def is_trading(self, trade_date: date | None = None):
+        if not self.login():
+            return False
+        trade_date = trade_date or datetime.now(SHANGHAI).date()
         calendar = self.api.get_trading_calendar(trade_date, trade_date)
-        return calendar.trading.bool()
+        return bool(calendar["trading"].iloc[0])

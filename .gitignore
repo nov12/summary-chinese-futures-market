@@ -157,3 +157,4 @@ config.yaml
 
 # output
 *.html
+!web/index.html

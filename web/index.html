@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>中国期货行情看板</title>
+  <style><!-- DASHBOARD_STYLE --></style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#" aria-label="中国期货，返回页首">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>中国期货<span class="brand-divider"></span><small>行情看板</small></span>
+      </a>
+      <div class="topbar-actions">
+        <a id="method-link" class="text-link" href="#methodology">数据口径</a>
+        <span id="source" class="source"><i></i><span></span></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro" aria-labelledby="main-title">
+      <div>
+        <div class="session">最近交易日 <time id="session"></time></div>
+        <h1 id="main-title">期货市场行情</h1>
+      </div>
+      <span id="updated"></span>
+    </section>
+
+    <noscript><p class="notice">请启用 JavaScript 查看行情看板。</p></noscript>
+
+    <section class="workspace" aria-label="行情分析">
+      <div class="view-nav">
+        <div class="tabs" role="tablist" aria-label="数据展示方式">
+          <button id="tab-table" type="button" role="tab" aria-selected="true" aria-controls="table-view">表格汇总</button>
+          <button id="tab-overview" type="button" role="tab" aria-selected="false" aria-controls="overview" tabindex="-1">市场概览</button>
+          <button id="tab-heatmap" type="button" role="tab" aria-selected="false" aria-controls="heatmap" tabindex="-1">区间热力图</button>
+          <button id="tab-trend" type="button" role="tab" aria-selected="false" aria-controls="trend" tabindex="-1">价格走势</button>
+        </div>
+      </div>
+      <p id="coverage" class="notice" hidden></p>
+
+      <div class="filters">
+        <label class="search">
+          <span class="search-icon" aria-hidden="true"></span>
+          <input id="search" type="search" placeholder="搜索品种名称或代码" aria-label="搜索品种名称或代码">
+        </label>
+        <label class="filter"><span>交易所</span><select id="exchange" aria-label="交易所"><option value="">全部交易所</option></select></label>
+        <label class="filter"><span>极值状态</span><select id="signal" aria-label="极值状态">
+          <option value="">全部状态</option>
+          <option value="high">接近高点</option>
+          <option value="low">接近低点</option>
+          <option value="neutral">区间内</option>
+        </select></label>
+        <label id="days-filter" class="filter" hidden><span>周期</span><select id="days" aria-label="统计周期"></select></label>
+        <button id="reset" class="button subtle" type="button" hidden>清除筛选</button>
+        <div class="filter-meta">
+          <span id="result-count" class="result-count" role="status"></span>
+          <button id="download" class="export" type="button" title="导出当前筛选结果">导出 CSV</button>
+        </div>
+      </div>
+
+      <section class="view" id="table-view" role="tabpanel" aria-labelledby="tab-table">
+        <div class="panel">
+          <header class="panel-head">
+            <div><h2>期货品种汇总</h2><p>点击列标题排序，点击品种查看日线走势</p></div>
+            <span id="table-hint" class="scroll-hint" hidden>横向滚动查看更多列 <span aria-hidden="true">↔</span></span>
+          </header>
+          <p id="table-empty" class="empty" hidden>当前筛选条件下没有品种。</p>
+          <div id="table-scroll" class="table-scroll" tabindex="0" role="region" aria-label="期货品种汇总">
+            <table id="detail-grid" aria-label="期货品种行情"></table>
+          </div>
+        </div>
+      </section>
+
+      <div class="view" id="overview" role="tabpanel" aria-labelledby="tab-overview" hidden>
+        <section id="metrics" class="metrics" aria-label="全市场指标"></section>
+        <div class="overview-grid">
+          <section class="panel">
+            <header class="panel-head">
+              <div><h2>当日涨跌排行</h2><p>较上一根日线收盘价 · 涨跌各前五</p></div>
+              <div class="legend"><span><i class="dot up"></i>上涨</span><span><i class="dot down"></i>下跌</span></div>
+            </header>
+            <div id="rank" class="rank"></div>
+          </section>
+          <section class="panel">
+            <header class="panel-head"><div><h2>交易所分布</h2><p>点击交易所查看对应品种</p></div></header>
+            <div id="distribution" class="distribution"></div>
+          </section>
+        </div>
+      </div>
+
+      <section class="view" id="heatmap" role="tabpanel" aria-labelledby="tab-heatmap" hidden>
+        <div class="panel">
+          <header class="panel-head">
+            <div><h2>收盘价区间位置</h2><p>点击单元格查看对应周期的走势</p></div>
+            <div class="heat-legend" aria-label="从 0% 区间低点到 100% 区间高点"><span>靠近低点</span><i></i><span>靠近高点</span></div>
+          </header>
+          <p id="heat-empty" class="empty" hidden>当前筛选条件下没有品种。</p>
+          <div id="heat-scroll" class="table-scroll" tabindex="0" role="region" aria-label="区间热力图">
+            <table id="heat-grid" class="heat-grid" aria-label="各品种不同周期的区间位置"></table>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="trend" role="tabpanel" aria-labelledby="tab-trend" hidden>
+        <div class="panel">
+          <header class="panel-head">
+            <div><h2>品种价格走势</h2><p id="trend-meta"></p></div>
+            <label class="filter product-filter"><span>品种</span><select id="product" aria-label="选择品种"></select></label>
+          </header>
+          <p id="trend-empty" class="empty" hidden>当前筛选条件下没有品种。</p>
+          <div id="trend-content" class="trend-content">
+            <div id="trend-stats" class="trend-stats"></div>
+            <div class="chart-key"><i aria-hidden="true"></i>收盘价</div>
+            <div class="chart-wrap">
+              <canvas id="chart" tabindex="0" aria-label="每日收盘价折线图。使用左右方向键查阅，按 Home 或 End 跳至首日或末日。"></canvas>
+            </div>
+            <div id="chart-values" class="chart-values" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+    </section>
+
+    <footer class="site-footer">
+      <details id="methodology">
+        <summary>数据来源与计算口径</summary>
+        <ul>
+          <li>正式数据来自天勤量化的期货品种指数（日线，代码前缀 KQ.i@）。各品种以其最新可用日线为准，涨跌排行只统计看板所列最近交易日。</li>
+          <li>日涨跌以相邻两根日线的收盘价计算。历史区间按自然日向前计算，包含最新日线。历史较短的品种使用可用日线。</li>
+          <li>区间位置为（收盘价 − 区间最低价）÷（区间最高价 − 区间最低价）。区间没有波动时以「—」显示。</li>
+          <li>极值距离以日线高点或低点各自为基准。距离不超过 5% 时标记为近高或近低，取距离最小的一项。距离相同时优先取更长周期，再优先取高点。</li>
+        </ul>
+      </details>
+    </footer>
+  </main>
+
+  <script type="application/json" id="snapshot"><!-- DASHBOARD_DATA --></script>
+  <script><!-- DASHBOARD_SCRIPT --></script>
+</body>
+</html>

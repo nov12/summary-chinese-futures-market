@@ -26,9 +26,9 @@ class Email:
         msg["From"] = Header(self.sender)
         msg["Subject"] = Header(subject)
 
-        server = smtplib.SMTP_SSL(self.smtp_server, self.smtp_port)
-        server.login(self.sender, self._password)
-        for receiver in receivers:
-            msg["To"] = Header(receiver)
-            server.sendmail(self.sender, receiver, msg.as_string())
-        server.quit()
+        msg["To"] = Header("")
+        with smtplib.SMTP_SSL(self.smtp_server, self.smtp_port, timeout=30) as server:
+            server.login(self.sender, self._password)
+            for receiver in receivers:
+                msg.replace_header("To", str(Header(receiver)))
+                server.sendmail(self.sender, receiver, msg.as_string())

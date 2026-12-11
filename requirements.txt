@@ -1,6 +1,5 @@
 markdown
 tabulate
-numpy
 pandas
 tqsdk
 pyyaml
