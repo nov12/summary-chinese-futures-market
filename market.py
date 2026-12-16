@@ -1,6 +1,6 @@
 """Normalize daily bars and calculate the indicators shared by all reports."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from math import isfinite
 from typing import NamedTuple
 
@@ -9,6 +9,8 @@ import pandas as pd
 
 SHANGHAI = timezone(timedelta(hours=8), "Asia/Shanghai")
 DEFAULT_INTERVALS = (91, 182, 365, 547)
+# The last day session ends at 15:15 (CFFEX treasury futures); leave a margin for the final bar.
+DAY_SESSION_END = time(15, 30)
 EXCHANGES = {
     "SHFE": "上期所",
     "DCE": "大商所",
@@ -49,6 +51,17 @@ def trading_date(timestamp):
     if day.weekday() >= 5:
         day += timedelta(days=7 - day.weekday())
     return day.isoformat()
+
+
+def last_complete_trading_date(now):
+    """Newest trading date whose daily bar is final at ``now``.
+
+    A bar is still forming from the night session before a trading day until that
+    day's session ends, so an earlier run must publish the previous close instead.
+    """
+    now = now.astimezone(SHANGHAI)
+    day = now.date()
+    return day if now.time() >= DAY_SESSION_END else day - timedelta(days=1)
 
 
 def normalize_bars(frame):
