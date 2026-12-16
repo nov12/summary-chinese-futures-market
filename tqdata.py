@@ -7,8 +7,8 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 
 from archive import ProductHistory
-from market import EXCHANGES, SHANGHAI, market_snapshot, normalize_bars, normalize_intervals
-from market import summarize_instrument, summary_dataframe
+from market import EXCHANGES, SHANGHAI, last_complete_trading_date, market_snapshot, normalize_bars
+from market import normalize_intervals, summarize_instrument, summary_dataframe
 
 
 logger = logging.getLogger(__name__)
@@ -83,13 +83,20 @@ class TqdataClient:
         self.current_symbol = {exchange: sorted(items) for exchange, items in contracts.items()}
         self.only_symbols = {exchange: sorted(items) for exchange, items in roots.items()}
 
-    def query_all_history(self, archive=None, *, as_of=None):
+    def query_all_history(self, archive=None, *, now=None):
         if not self.inited:
             return
 
-        as_of = as_of or datetime.now(SHANGHAI).date()
-        cutoff = as_of.isoformat()
-        history = dict(archive or {})
+        now = now or datetime.now(SHANGHAI)
+        as_of = now.date()
+        # Bars of the trading day still in session are partial, so only finished days are kept.
+        cutoff = last_complete_trading_date(now).isoformat()
+        history = {}
+        for key, product in (archive or {}).items():
+            # An earlier intraday run may have archived a partial bar. Drop it and fetch it again once final.
+            bars = [bar for bar in product.bars if bar.date <= cutoff]
+            if bars:
+                history[key] = ProductHistory(product.name, product.backfill_bars, bars)
         contracts = {
             f"KQ.i@{exchange}.{symbol}": (exchange, symbol)
             for exchange, symbols in sorted(self.only_symbols.items())

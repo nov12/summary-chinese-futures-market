@@ -1,14 +1,17 @@
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pandas as pd
 
 from archive import ProductHistory, read_archive, write_archive
-from market import Bar, SHANGHAI
+from market import Bar, SHANGHAI, last_complete_trading_date
 from tqdata import TqdataClient, update_length
+
+
+AFTER_CLOSE = datetime(2025, 5, 26, 19, 7, tzinfo=SHANGHAI)
 
 
 def daily_frame(rows):
@@ -86,7 +89,7 @@ class ArchiveTests(unittest.TestCase):
         }
 
         client.query_contracts()
-        client.query_all_history(archived, as_of=date(2025, 5, 26))
+        client.query_all_history(archived, now=AFTER_CLOSE)
         snapshot = client.snapshot()
 
         product = client.archive[("SHFE", "au")]
@@ -112,5 +115,59 @@ class ArchiveTests(unittest.TestCase):
         }
         client.query_contracts()
         with self.assertRaisesRegex(RuntimeError, "未更新归档"):
-            client.query_all_history(cached, as_of=date(2025, 5, 26))
+            client.query_all_history(cached, now=AFTER_CLOSE)
         self.assertEqual(cached[("SHFE", "au")].bars[-1].close, 106)
+
+    def history_after(self, now, archived, frame):
+        client = TqdataClient("user", "pass", intervals=[91])
+        api = MagicMock()
+        client.api = api
+        api.query_quotes.side_effect = [["SHFE.au2506"], ["KQ.i@SHFE.au"]]
+        api.get_kline_serial.return_value = frame
+        client.query_contracts()
+        client.query_all_history(archived, now=now)
+        return client
+
+    def test_intraday_run_discards_the_unfinished_day_and_purges_the_archived_one(self):
+        # Monday 10:30: Monday's bar, opened by Friday's night session, is still forming.
+        frame = daily_frame([
+            ("2025-05-22 21:00", 105, 111, 100, 109),  # Friday's final bar
+            ("2025-05-23 21:00", 109, 110, 108, 109.5),  # Monday's partial bar
+        ])
+        archived = {("SHFE", "au"): ProductHistory("黄金", 91, [
+            Bar("2025-05-23", 105, 110, 100, 108),
+            Bar("2025-05-26", 109, 110, 108, 109.5),  # stored by an earlier intraday run
+        ])}
+        client = self.history_after(datetime(2025, 5, 26, 10, 30, tzinfo=SHANGHAI), archived, frame)
+
+        bars = client.archive[("SHFE", "au")].bars
+        self.assertEqual([bar.date for bar in bars], ["2025-05-23"])
+        self.assertEqual(bars[0].close, 109)
+        self.assertEqual(client.snapshot()["date"], "2025-05-23")
+        self.assertEqual(len(archived[("SHFE", "au")].bars), 2)
+
+    def test_night_session_bar_is_not_published_before_the_day_closes(self):
+        frame = daily_frame([
+            ("2025-05-26 15:00", 109, 113, 105, 112),
+            ("2025-05-26 21:00", 112, 117, 107, 116),
+        ])
+        client = self.history_after(datetime(2025, 5, 26, 22, 0, tzinfo=SHANGHAI), {}, frame)
+        self.assertEqual([bar.date for bar in client.archive[("SHFE", "au")].bars], ["2025-05-26"])
+
+    def test_product_with_only_an_unfinished_bar_is_refetched_in_full(self):
+        frame = daily_frame([("2025-05-23 15:00", 105, 111, 100, 109)])
+        archived = {("SHFE", "au"): ProductHistory("黄金", 91, [Bar("2025-05-26", 109, 110, 108, 109.5)])}
+        client = self.history_after(datetime(2025, 5, 26, 10, 30, tzinfo=SHANGHAI), archived, frame)
+        self.assertEqual([bar.date for bar in client.archive[("SHFE", "au")].bars], ["2025-05-23"])
+
+    def test_last_complete_trading_date_switches_after_the_day_session(self):
+        def at(*args):
+            return last_complete_trading_date(datetime(*args, tzinfo=SHANGHAI)).isoformat()
+
+        self.assertEqual(at(2025, 5, 27, 9, 0), "2025-05-26")
+        self.assertEqual(at(2025, 5, 27, 15, 29), "2025-05-26")
+        self.assertEqual(at(2025, 5, 27, 15, 30), "2025-05-27")
+        self.assertEqual(at(2025, 5, 27, 23, 0), "2025-05-27")
+        # Night-session hours after midnight still belong to the day that has not closed.
+        self.assertEqual(at(2025, 5, 28, 1, 0), "2025-05-27")
+        self.assertEqual(at(2025, 5, 24, 1, 0), "2025-05-23")
