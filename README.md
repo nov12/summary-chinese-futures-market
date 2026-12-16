@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  北京时间周一至周六 19:00 更新 ·
+  北京时间周一至周六 19:00 后更新 ·
   <a href="https://github.com/nov12/summary-chinese-futures-market/tree/market-data"><strong>浏览日线归档</strong></a> ·
   <a href="https://raw.githubusercontent.com/nov12/summary-chinese-futures-market/market-data/daily.csv"><strong>查看 CSV 原文件</strong></a>
 </p>
