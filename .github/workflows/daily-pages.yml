@@ -2,7 +2,7 @@ name: 更新期货行情并发布 Pages
 
 on:
   schedule:
-    - cron: '0 11 * * 1-6'
+    - cron: '7 11 * * 1-6'
   workflow_dispatch:
 
 permissions: {}
@@ -55,7 +55,7 @@ jobs:
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m 'Update futures daily bars'
           git -C "$archive" push origin HEAD:refs/heads/market-data
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
@@ -71,4 +71,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
